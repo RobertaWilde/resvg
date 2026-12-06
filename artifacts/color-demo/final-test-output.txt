@@ -1,0 +1,17 @@
+### cargo test -p resvg --test color_space -- --nocapture (debug)
+test boundary_grayscale_is_preserved_in_both_directions ... ok
+test boundary_out_of_gamut_color_is_flagged_and_mapped ... ok
+test boundary_undeclared_color_space_defaults_to_srgb ... ok
+test render_collects_one_record_per_filled_path ... ok
+test boundary_alpha_premultiplication ... ok
+test cli_writes_color_report_for_p3_document ... ok
+PERF: 100000 primitive conversions in 6.237 ms (16.0 M colors/s), out_of_gamut=47656, budget=50 ms
+test convert_100k_primitives_under_50_ms ... ok
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+### cargo test -p resvg --lib
+test colorspace::tests::linear_srgb_transfer_is_applied ... ok
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+### cargo test -p resvg --test integration (regression)
+test result: ok. 1829 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.51s

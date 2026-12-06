@@ -1,12 +1,33 @@
 // Copyright 2018 the Resvg Authors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+use std::rc::Rc;
+
 use crate::OptionLog;
+use crate::colorspace::{ColorManager, Rgba8};
 
 pub struct Context {
     pub max_bbox: tiny_skia::IntRect,
     /// The part of the target pixmap that contributes to the final image.
     pub needed_bbox: tiny_skia::IntRect,
+    /// Optional explicit color-management pipeline shared by the whole render pass.
+    ///
+    /// `None` keeps the historical direct sRGB byte path used by [`crate::render`].
+    pub color: Option<Rc<ColorManager>>,
+}
+
+impl Context {
+    /// Converts a straight RGBA paint color through the active color manager.
+    ///
+    /// With no manager (the default render entry points) the color is returned unchanged,
+    /// preserving the exact historical output.
+    #[inline]
+    pub(crate) fn convert_color(&self, color: Rgba8) -> Rgba8 {
+        match &self.color {
+            Some(manager) => manager.convert_paint(color),
+            None => color,
+        }
+    }
 }
 
 pub fn render_nodes(
@@ -80,6 +101,7 @@ fn render_group(
     let layer_ctx = Context {
         max_bbox: ctx.max_bbox.to_rect().transform(inv_rest)?.round_out()?,
         needed_bbox: ctx.needed_bbox.to_rect().transform(inv_rest)?.round_out()?,
+        color: ctx.color.clone(),
     };
     let (layer, ibbox) = render_layer(group, &layer_ctx, inv_rest.pre_concat(transform))?;
 
@@ -155,6 +177,7 @@ fn render_layer(
     let ctx = &Context {
         max_bbox: ctx.max_bbox.translate(-ibbox.x(), -ibbox.y())?,
         needed_bbox: tiny_skia::IntRect::from_xywh(0, 0, ibbox.width(), ibbox.height())?,
+        color: ctx.color.clone(),
     };
 
     let mut sub_pixmap = tiny_skia::Pixmap::new(ibbox.width(), ibbox.height())

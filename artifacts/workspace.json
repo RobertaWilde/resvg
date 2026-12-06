@@ -1,0 +1,17 @@
+{
+  "root": "/home/dev/feedback/uid72116",
+  "B": "/home/dev/feedback/uid72116",
+  "sha": "64c2c6794783c77ebe1f08c18e33a28ed9608c85",
+  "wslDistro": "Ubuntu-26.04",
+  "source": {
+    "owner": "linebender",
+    "repo": "resvg",
+    "sha": "64c2c6794783c77ebe1f08c18e33a28ed9608c85"
+  },
+  "fork": {
+    "owner": "RobertaWilde",
+    "repo": "resvg",
+    "cloneUrl": "https://github.com/RobertaWilde/resvg.git"
+  },
+  "at": "2026-12-06T19:23:43.788Z"
+}

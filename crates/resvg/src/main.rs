@@ -103,8 +103,19 @@ fn process() -> Result<(), String> {
         return query_bbox(&tree);
     }
 
+    let document_declaration =
+        resvg::declaration_from_svg(svg_string).map_err(|e| e.to_string())?;
+    let color_settings = resvg::ColorSettings {
+        source: match args.raw_args.source_color_space {
+            Some(space) => resvg::DocumentColorSpace::Declared(space),
+            None => document_declaration,
+        },
+        target: args.raw_args.output_color_space,
+        gamut: args.raw_args.gamut_policy,
+    };
+
     // Render.
-    let img = render_svg(&args, &tree)?;
+    let img = render_svg(&args, &tree, &color_settings)?;
 
     match args.out_png.unwrap() {
         OutputTo::Stdout => {
@@ -148,6 +159,17 @@ OPTIONS:
                                 [default: 96] [possible values: 10..4000 (inclusive)]
   --background COLOR            Sets the background color
                                 Examples: red, #fff, #fff000
+  --output-color-space SPACE   Color space used for the exported pixels
+                                [default: srgb]
+                                [possible values: srgb, display-p3, linear-srgb]
+  --source-color-space SPACE   Override the source space declared by the SVG
+                                (an undeclared document defaults to srgb)
+                                [possible values: srgb, display-p3, linear-srgb]
+  --gamut-policy POLICY        How out-of-gamut colors are mapped
+                                [default: clip] [possible values: clip, compress]
+  --color-report PATH          Write a JSON report with one record per converted
+                                color: color, source space, target space, result,
+                                and whether the color was out of gamut
   --stylesheet PATH             Inject a stylesheet that should be used when resolving
                                 CSS attributes.
 
@@ -229,6 +251,11 @@ struct CliArgs {
     dpi: u32,
     background: Option<svgtypes::Color>,
 
+    output_color_space: resvg::ColorSpace,
+    source_color_space: Option<resvg::ColorSpace>,
+    gamut_policy: resvg::GamutPolicy,
+    color_report: Option<path::PathBuf>,
+
     languages: Vec<String>,
     shape_rendering: usvg::ShapeRendering,
     text_rendering: usvg::TextRendering,
@@ -281,6 +308,14 @@ fn collect_args() -> Result<CliArgs, pico_args::Error> {
         zoom: input.opt_value_from_fn(["-z", "--zoom"], parse_zoom)?,
         dpi: input.opt_value_from_fn("--dpi", parse_dpi)?.unwrap_or(96),
         background: input.opt_value_from_str("--background")?,
+        output_color_space: input
+            .opt_value_from_str("--output-color-space")?
+            .unwrap_or_default(),
+        source_color_space: input.opt_value_from_str("--source-color-space")?,
+        gamut_policy: input
+            .opt_value_from_str("--gamut-policy")?
+            .unwrap_or_default(),
+        color_report: input.opt_value_from_str("--color-report")?,
 
         languages: input
             .opt_value_from_fn("--languages", parse_languages)?
@@ -693,8 +728,18 @@ fn query_bbox(tree: &usvg::Tree) -> Result<(), String> {
     Ok(())
 }
 
-fn render_svg(args: &Args, tree: &usvg::Tree) -> Result<tiny_skia::Pixmap, String> {
+fn render_svg(
+    args: &Args,
+    tree: &usvg::Tree,
+    color_settings: &resvg::ColorSettings,
+) -> Result<tiny_skia::Pixmap, String> {
     let now = std::time::Instant::now();
+
+    let background_color = args.background.map(|color| {
+        let rgba = resvg::Rgba8::new(color.red, color.green, color.blue, color.alpha);
+        let converted = color_settings.convert_rgba(rgba);
+        tiny_skia::Color::from_rgba8(converted.r, converted.g, converted.b, converted.a)
+    });
 
     let img = if let Some(ref id) = args.export_id {
         let node = match tree.node_by_id(id) {
@@ -715,14 +760,21 @@ fn render_svg(args: &Args, tree: &usvg::Tree) -> Result<tiny_skia::Pixmap, Strin
                 .ok_or("cannot create pixmap")?;
 
         if !args.export_area_page {
-            if let Some(background) = args.background {
-                pixmap.fill(svg_to_skia_color(background));
+            if let Some(background) = background_color {
+                pixmap.fill(background);
             }
         }
 
         let ts = args.fit_to.fit_to_transform(tree.size());
 
-        resvg::render_node(node, ts, &mut pixmap.as_mut());
+        let report = resvg::render_node_with_color_management(
+            node,
+            ts,
+            &mut pixmap.as_mut(),
+            *color_settings,
+        )
+        .ok_or("node has zero size")?;
+        maybe_write_color_report(args, color_settings, &report)?;
 
         if args.export_area_page {
             // TODO: add offset support to render_node() so we would not need an additional pixmap
@@ -737,8 +789,8 @@ fn render_svg(args: &Args, tree: &usvg::Tree) -> Result<tiny_skia::Pixmap, Strin
                 tiny_skia::Pixmap::new(size.width().ceil() as u32, size.height().ceil() as u32)
                     .ok_or("cannot create pixmap")?;
 
-            if let Some(background) = args.background {
-                page_pixmap.fill(svg_to_skia_color(background));
+            if let Some(background) = background_color {
+                page_pixmap.fill(background);
             }
 
             page_pixmap.draw_pixmap(
@@ -764,13 +816,15 @@ fn render_svg(args: &Args, tree: &usvg::Tree) -> Result<tiny_skia::Pixmap, Strin
             tiny_skia::Pixmap::new(size.width().ceil() as u32, size.height().ceil() as u32)
                 .ok_or("cannot create pixmap")?;
 
-        if let Some(background) = args.background {
-            pixmap.fill(svg_to_skia_color(background));
+        if let Some(background) = background_color {
+            pixmap.fill(background);
         }
 
         let ts = args.fit_to.fit_to_transform(tree.size());
 
-        resvg::render(tree, ts, &mut pixmap.as_mut());
+        let report =
+            resvg::render_with_color_management(tree, ts, &mut pixmap.as_mut(), *color_settings);
+        maybe_write_color_report(args, color_settings, &report)?;
 
         if args.export_area_drawing {
             trim_pixmap(tree, ts, &pixmap).unwrap_or(pixmap)
@@ -833,8 +887,21 @@ fn fit_to_rect(r: tiny_skia::IntRect, bounds: tiny_skia::IntRect) -> tiny_skia::
     tiny_skia::IntRect::from_ltrb(left, top, right, bottom).unwrap()
 }
 
-fn svg_to_skia_color(color: svgtypes::Color) -> tiny_skia::Color {
-    tiny_skia::Color::from_rgba8(color.red, color.green, color.blue, color.alpha)
+fn maybe_write_color_report(
+    args: &Args,
+    settings: &resvg::ColorSettings,
+    report: &resvg::ColorRenderReport,
+) -> Result<(), String> {
+    if let Some(path) = &args.raw_args.color_report {
+        let json = resvg::report_to_json(*settings, &report.records);
+        std::fs::write(path, json).map_err(|error| {
+            format!(
+                "failed to write color report to {}: {error}",
+                path.display()
+            )
+        })?;
+    }
+    Ok(())
 }
 
 /// A simple stderr logger.

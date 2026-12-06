@@ -1,6 +1,7 @@
 // Copyright 2019 the Resvg Authors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+use crate::colorspace::Rgba8;
 use crate::render::Context;
 
 pub fn render(
@@ -46,13 +47,15 @@ pub fn fill_path(
     let mut paint = tiny_skia::Paint::default();
     match fill.paint() {
         usvg::Paint::Color(c) => {
-            paint.set_color_rgba8(c.red, c.green, c.blue, fill.opacity().to_u8());
+            let color =
+                ctx.convert_color(Rgba8::new(c.red, c.green, c.blue, fill.opacity().to_u8()));
+            paint.set_color_rgba8(color.r, color.g, color.b, color.a);
         }
         usvg::Paint::LinearGradient(lg) => {
-            paint.shader = convert_linear_gradient(lg, fill.opacity())?;
+            paint.shader = convert_linear_gradient(lg, fill.opacity(), ctx)?;
         }
         usvg::Paint::RadialGradient(rg) => {
-            paint.shader = convert_radial_gradient(rg, fill.opacity())?;
+            paint.shader = convert_radial_gradient(rg, fill.opacity(), ctx)?;
         }
         usvg::Paint::Pattern(pattern) => {
             let (patt_pix, patt_ts) = render_pattern_pixmap(pattern, ctx, transform)?;
@@ -86,13 +89,15 @@ fn stroke_path(
     let mut paint = tiny_skia::Paint::default();
     match stroke.paint() {
         usvg::Paint::Color(c) => {
-            paint.set_color_rgba8(c.red, c.green, c.blue, stroke.opacity().to_u8());
+            let color =
+                ctx.convert_color(Rgba8::new(c.red, c.green, c.blue, stroke.opacity().to_u8()));
+            paint.set_color_rgba8(color.r, color.g, color.b, color.a);
         }
         usvg::Paint::LinearGradient(lg) => {
-            paint.shader = convert_linear_gradient(lg, stroke.opacity())?;
+            paint.shader = convert_linear_gradient(lg, stroke.opacity(), ctx)?;
         }
         usvg::Paint::RadialGradient(rg) => {
-            paint.shader = convert_radial_gradient(rg, stroke.opacity())?;
+            paint.shader = convert_radial_gradient(rg, stroke.opacity(), ctx)?;
         }
         usvg::Paint::Pattern(pattern) => {
             let (patt_pix, patt_ts) = render_pattern_pixmap(pattern, ctx, transform)?;
@@ -115,11 +120,12 @@ fn stroke_path(
     Some(())
 }
 
-fn convert_linear_gradient(
-    gradient: &usvg::LinearGradient,
+fn convert_linear_gradient<'a>(
+    gradient: &'a usvg::LinearGradient,
     opacity: usvg::Opacity,
-) -> Option<tiny_skia::Shader<'_>> {
-    let (mode, points) = convert_base_gradient(gradient, opacity)?;
+    ctx: &Context,
+) -> Option<tiny_skia::Shader<'a>> {
+    let (mode, points) = convert_base_gradient(gradient, opacity, ctx)?;
 
     let shader = tiny_skia::LinearGradient::new(
         (gradient.x1(), gradient.y1()).into(),
@@ -132,11 +138,12 @@ fn convert_linear_gradient(
     Some(shader)
 }
 
-fn convert_radial_gradient(
-    gradient: &usvg::RadialGradient,
+fn convert_radial_gradient<'a>(
+    gradient: &'a usvg::RadialGradient,
     opacity: usvg::Opacity,
-) -> Option<tiny_skia::Shader<'_>> {
-    let (mode, points) = convert_base_gradient(gradient, opacity)?;
+    ctx: &Context,
+) -> Option<tiny_skia::Shader<'a>> {
+    let (mode, points) = convert_base_gradient(gradient, opacity, ctx)?;
 
     let shader = tiny_skia::RadialGradient::new(
         (gradient.fx(), gradient.fy()).into(),
@@ -154,6 +161,7 @@ fn convert_radial_gradient(
 fn convert_base_gradient(
     gradient: &usvg::BaseGradient,
     opacity: usvg::Opacity,
+    ctx: &Context,
 ) -> Option<(tiny_skia::SpreadMode, Vec<tiny_skia::GradientStop>)> {
     let mode = match gradient.spread_method() {
         usvg::SpreadMethod::Pad => tiny_skia::SpreadMode::Pad,
@@ -164,12 +172,13 @@ fn convert_base_gradient(
     let mut points = Vec::with_capacity(gradient.stops().len());
     for stop in gradient.stops() {
         let alpha = stop.opacity() * opacity;
-        let color = tiny_skia::Color::from_rgba8(
+        let color = ctx.convert_color(Rgba8::new(
             stop.color().red,
             stop.color().green,
             stop.color().blue,
             alpha.to_u8(),
-        );
+        ));
+        let color = tiny_skia::Color::from_rgba8(color.r, color.g, color.b, color.a);
         points.push((stop.offset().get(), color));
     }
 
@@ -279,6 +288,7 @@ fn render_pattern_pixmap(
     let ctx = Context {
         max_bbox: ctx.max_bbox,
         needed_bbox: tiny_skia::IntRect::from_xywh(0, 0, pixmap.width(), pixmap.height())?,
+        color: ctx.color.clone(),
     };
     crate::render::render_nodes(pattern.root(), &ctx, transform, &mut pixmap.as_mut());
 

@@ -1,0 +1,15 @@
+{
+  "source_declaration": "declared",
+  "source_space": "display-p3",
+  "target_space": "srgb",
+  "gamut_policy": "clip",
+  "total": 5,
+  "out_of_gamut": 4,
+  "records": [
+    {"color":[255,0,0,255],"source_space":"display-p3","target_space":"srgb","result":[255,0,0,255],"out_of_gamut":true,"declared":true,"gamut_policy":"clip"},
+    {"color":[0,255,0,255],"source_space":"display-p3","target_space":"srgb","result":[0,255,0,255],"out_of_gamut":true,"declared":true,"gamut_policy":"clip"},
+    {"color":[0,0,255,255],"source_space":"display-p3","target_space":"srgb","result":[0,0,255,255],"out_of_gamut":true,"declared":true,"gamut_policy":"clip"},
+    {"color":[128,128,128,255],"source_space":"display-p3","target_space":"srgb","result":[128,128,128,255],"out_of_gamut":false,"declared":true,"gamut_policy":"clip"},
+    {"color":[255,0,0,128],"source_space":"display-p3","target_space":"srgb","result":[255,0,0,128],"out_of_gamut":true,"declared":true,"gamut_policy":"clip"}
+  ]
+}

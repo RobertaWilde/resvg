@@ -1,0 +1,36 @@
+resvg color-space conversion report
+==================================
+== undeclared document -> sRGB target (default fallback)
+   color=Rgba8 { r: 255, g: 0, b: 0, a: 255 }  source=srgb (declared=false)  target=srgb  result=Rgba8 { r: 255, g: 0, b: 0, a: 255 }  out_of_gamut=false  policy=clip
+== declared Display P3 red -> sRGB target (out-of-gamut, clip)
+   color=Rgba8 { r: 255, g: 0, b: 0, a: 255 }  source=display-p3 (declared=true)  target=srgb  result=Rgba8 { r: 255, g: 0, b: 0, a: 255 }  out_of_gamut=true  policy=clip
+== sRGB gray 128 -> Display P3 target (neutral axis)
+   color=Rgba8 { r: 128, g: 128, b: 128, a: 255 }  source=srgb (declared=false)  target=display-p3  result=Rgba8 { r: 128, g: 128, b: 128, a: 255 }  out_of_gamut=false  policy=clip
+== sRGB half-transparent red -> Display P3 (alpha untouched)
+   color=Rgba8 { r: 255, g: 0, b: 0, a: 128 }  source=srgb (declared=false)  target=display-p3  result=Rgba8 { r: 234, g: 51, b: 35, a: 128 }  out_of_gamut=false  policy=clip
+   premultiplied for tiny-skia pixmap: PremultipliedRgba8 { r: 128, g: 0, b: 0, a: 128 }
+== P3 out-of-gamut red with compress policy
+   color=Rgba8 { r: 255, g: 0, b: 0, a: 255 }  source=display-p3 (declared=true)  target=srgb  result=Rgba8 { r: 255, g: 38, b: 54, a: 255 }  out_of_gamut=true  policy=compress
+
+Performance (100k primitives, P3 -> sRGB, clip):
+  elapsed      : 1.369 ms
+  throughput   : 73056211.6 colors/s
+  out-of-gamut : 47656
+  budget 50 ms : PASS
+
+JSON report sample (first 4 records):
+{
+  "source_declaration": "declared",
+  "source_space": "display-p3",
+  "target_space": "srgb",
+  "gamut_policy": "clip",
+  "total": 4,
+  "out_of_gamut": 2,
+  "records": [
+    {"color":[0,13,7,255],"source_space":"display-p3","target_space":"srgb","result":[0,13,7,255],"out_of_gamut":true,"declared":true,"gamut_policy":"clip"},
+    {"color":[37,80,138,255],"source_space":"display-p3","target_space":"srgb","result":[15,81,142,255],"out_of_gamut":false,"declared":true,"gamut_policy":"clip"},
+    {"color":[74,147,13,255],"source_space":"display-p3","target_space":"srgb","result":[37,149,0,255],"out_of_gamut":true,"declared":true,"gamut_policy":"clip"},
+    {"color":[111,214,144,255],"source_space":"display-p3","target_space":"srgb","result":[59,217,137,255],"out_of_gamut":false,"declared":true,"gamut_policy":"clip"}
+  ]
+}
+

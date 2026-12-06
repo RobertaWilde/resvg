@@ -1,0 +1,16 @@
+{
+  "source_declaration": "undeclared",
+  "source_space": "srgb",
+  "target_space": "srgb",
+  "gamut_policy": "clip",
+  "total": 6,
+  "out_of_gamut": 0,
+  "records": [
+    {"color":[230,57,70,255],"source_space":"srgb","target_space":"srgb","result":[230,57,70,255],"out_of_gamut":false,"declared":false,"gamut_policy":"clip"},
+    {"color":[42,157,143,255],"source_space":"srgb","target_space":"srgb","result":[42,157,143,255],"out_of_gamut":false,"declared":false,"gamut_policy":"clip"},
+    {"color":[69,123,157,255],"source_space":"srgb","target_space":"srgb","result":[69,123,157,255],"out_of_gamut":false,"declared":false,"gamut_policy":"clip"},
+    {"color":[244,162,97,255],"source_space":"srgb","target_space":"srgb","result":[244,162,97,255],"out_of_gamut":false,"declared":false,"gamut_policy":"clip"},
+    {"color":[141,153,174,255],"source_space":"srgb","target_space":"srgb","result":[141,153,174,255],"out_of_gamut":false,"declared":false,"gamut_policy":"clip"},
+    {"color":[230,57,70,128],"source_space":"srgb","target_space":"srgb","result":[230,57,70,128],"out_of_gamut":false,"declared":false,"gamut_policy":"clip"}
+  ]
+}

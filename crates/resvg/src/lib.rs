@@ -17,6 +17,8 @@
 pub use tiny_skia;
 pub use usvg;
 
+pub mod colorspace;
+
 mod clip;
 mod filter;
 mod geom;
@@ -24,6 +26,12 @@ mod image;
 mod mask;
 mod path;
 mod render;
+
+pub use colorspace::{
+    ColorConversionLog, ColorConversionRecord, ColorManager, ColorRenderReport, ColorSettings,
+    ColorSpace, ColorSpaceParseError, DocumentColorSpace, GamutPolicy, PremultipliedRgba8, Rgba8,
+    declaration_from_svg, report_to_json,
+};
 
 /// Renders a tree onto the pixmap.
 ///
@@ -41,8 +49,39 @@ pub fn render(
     let ctx = render::Context {
         max_bbox,
         needed_bbox: tiny_skia::IntRect::from_xywh(0, 0, pixmap.width(), pixmap.height()).unwrap(),
+        color: None,
     };
     render::render_nodes(tree.root(), &ctx, transform, pixmap);
+}
+
+/// Renders a tree with explicit color-space conversion and gamut handling.
+///
+/// The source space is resolved from [`ColorSettings::source`] (use
+/// [`declaration_from_svg`] to read the document declaration; [`DocumentColorSpace::Undeclared`]
+/// falls back to sRGB) and every solid paint and gradient stop is converted to
+/// [`ColorSettings::target`]. Each converted color produces a
+/// [`ColorConversionRecord`]; the returned [`ColorRenderReport`] contains the full
+/// per-primitive log and the out-of-gamut count.
+///
+/// When the resolved source and target spaces are identical the conversion is the identity
+/// and the produced pixels match [`render`] byte-for-byte.
+pub fn render_with_color_management(
+    tree: &usvg::Tree,
+    transform: tiny_skia::Transform,
+    pixmap: &mut tiny_skia::PixmapMut,
+    settings: ColorSettings,
+) -> ColorRenderReport {
+    let max_bbox = max_filter_bbox(pixmap.width(), pixmap.height());
+
+    let manager = std::rc::Rc::new(ColorManager::new(settings));
+    let ctx = render::Context {
+        max_bbox,
+        needed_bbox: tiny_skia::IntRect::from_xywh(0, 0, pixmap.width(), pixmap.height()).unwrap(),
+        color: Some(manager.clone()),
+    };
+    render::render_nodes(tree.root(), &ctx, transform, pixmap);
+
+    ColorRenderReport::from_manager(&manager)
 }
 
 /// Renders a node onto the pixmap.
@@ -69,10 +108,38 @@ pub fn render_node(
     let ctx = render::Context {
         max_bbox,
         needed_bbox: tiny_skia::IntRect::from_xywh(0, 0, pixmap.width(), pixmap.height()).unwrap(),
+        color: None,
     };
     render::render_node(node, &ctx, transform, pixmap);
 
     Some(())
+}
+
+/// Renders a node with explicit color-space conversion and gamut handling.
+///
+/// Returns `None` when the node has a zero size, matching [`render_node`]. The report is
+/// still returned on success and contains one record per converted paint color.
+pub fn render_node_with_color_management(
+    node: &usvg::Node,
+    mut transform: tiny_skia::Transform,
+    pixmap: &mut tiny_skia::PixmapMut,
+    settings: ColorSettings,
+) -> Option<ColorRenderReport> {
+    let bbox = node.abs_layer_bounding_box()?;
+
+    let max_bbox = max_filter_bbox(pixmap.width(), pixmap.height());
+
+    transform = transform.pre_translate(-bbox.x(), -bbox.y());
+
+    let manager = std::rc::Rc::new(ColorManager::new(settings));
+    let ctx = render::Context {
+        max_bbox,
+        needed_bbox: tiny_skia::IntRect::from_xywh(0, 0, pixmap.width(), pixmap.height()).unwrap(),
+        color: Some(manager.clone()),
+    };
+    render::render_node(node, &ctx, transform, pixmap);
+
+    Some(ColorRenderReport::from_manager(&manager))
 }
 
 pub(crate) trait OptionLog {
